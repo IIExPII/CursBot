@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: tg-currency-rates-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.main
+    healthCheckPath: /health
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: API_KEYS
+        sync: false
+      - key: CBR_CACHE_TTL_SECONDS
+        value: "300"
+      - key: TELEGRAM_POLL_TIMEOUT_SECONDS
+        value: "30"
