@@ -12,6 +12,15 @@ from app.cbr import CbrRatesClient, UnknownCurrencyError
 
 
 POPULAR_CODES = ("USD", "EUR", "CNY", "KZT", "GBP", "CHF", "JPY", "BYN", "TRY")
+MAIN_KEYBOARD = {
+    "keyboard": [
+        [{"text": "Популярные курсы"}, {"text": "Все курсы"}],
+        [{"text": "USD"}, {"text": "EUR"}, {"text": "CNY"}],
+        [{"text": "Конвертация"}, {"text": "API"}],
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True,
+}
 
 
 class TelegramBot:
@@ -62,7 +71,31 @@ class TelegramBot:
         self._send_message(chat_id, reply)
 
     def _reply_for(self, text: str) -> str:
-        command, *args = text.split()
+        normalized_text = text.strip()
+        lowered_text = normalized_text.lower()
+
+        if lowered_text == "популярные курсы":
+            return self._popular_rates()
+
+        if lowered_text == "все курсы":
+            return self._all_rates()
+
+        if lowered_text == "конвертация":
+            return "Формат конвертации: /convert 100 USD RUB"
+
+        if lowered_text == "api":
+            return (
+                "API доступен по HTTP:\n"
+                "GET /api/v1/rates\n"
+                "GET /api/v1/rates/USD\n"
+                "GET /api/v1/convert?amount=100&from=USD&to=RUB\n\n"
+                "Ключ клиента передается в заголовке X-API-Key."
+            )
+
+        if normalized_text.upper() in POPULAR_CODES:
+            return self._single_rate(normalized_text)
+
+        command, *args = normalized_text.split()
         command = command.lower().split("@", 1)[0]
 
         if command in {"/start", "/help"}:
@@ -107,7 +140,7 @@ class TelegramBot:
         for code in POPULAR_CODES:
             rate = snapshot.rates.get(code)
             if rate:
-                lines.append(f"{rate.code}: {_format_decimal(rate.rub_per_unit)} RUB")
+                lines.append(f"{rate.code}: {_format_rate(rate.rub_per_unit)} RUB")
         return "\n".join(lines)
 
     def _all_rates(self) -> str:
@@ -116,7 +149,7 @@ class TelegramBot:
         for code, rate in sorted(snapshot.rates.items()):
             if code == "RUB":
                 continue
-            lines.append(f"{code}: {_format_decimal(rate.rub_per_unit)} RUB")
+            lines.append(f"{code}: {_format_rate(rate.rub_per_unit)} RUB")
         return "\n".join(lines)
 
     def _single_rate(self, code: str) -> str:
@@ -124,7 +157,7 @@ class TelegramBot:
             snapshot, rate = self.rates_client.get_rate(code)
         except UnknownCurrencyError:
             return f"Валюта {code.upper()} не найдена."
-        return f"{rate.name} ({rate.code}), {_rate_date_text(snapshot.date)}: {_format_decimal(rate.rub_per_unit)} RUB"
+        return f"{rate.name} ({rate.code}), {_rate_date_text(snapshot.date)}: {_format_rate(rate.rub_per_unit)} RUB"
 
     def _convert(self, args: list[str]) -> str:
         if len(args) != 3:
@@ -140,7 +173,13 @@ class TelegramBot:
         return f"{_format_amount(amount, source)} {source.upper()} = {_format_amount(result, target)} {target.upper()} по курсу ЦБ РФ, {_rate_date_text(snapshot.date)}"
 
     def _send_message(self, chat_id: int, text: str) -> None:
-        body = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode("utf-8")
+        body = urllib.parse.urlencode(
+            {
+                "chat_id": chat_id,
+                "text": text,
+                "reply_markup": json.dumps(MAIN_KEYBOARD, ensure_ascii=False),
+            }
+        ).encode("utf-8")
         self._request_json("sendMessage", body)
 
     def _request_json(self, method: str, body: bytes) -> dict[str, Any]:
@@ -153,11 +192,15 @@ class TelegramBot:
             return json.loads(response.read().decode("utf-8"))
 
 
-def _format_decimal(value: Decimal) -> str:
-    return format(value.quantize(Decimal("0.0001")), "f")
+def _format_rate(value: Decimal) -> str:
+    if value == value.to_integral_value():
+        return format(value.quantize(Decimal("1")), "f")
+    if abs(value) < Decimal("0.01"):
+        return format(value.quantize(Decimal("0.0001")), "f")
+    return format(value.quantize(Decimal("0.01")), "f")
 
 
-def _format_amount(value: Decimal, currency_code: str) -> str:
+def _format_amount(value: Decimal, _currency_code: str | None = None) -> str:
     if value == value.to_integral_value():
         return format(value.quantize(Decimal("1")), "f")
     return format(value.quantize(Decimal("0.01")), "f")
