@@ -144,7 +144,14 @@ def _rate_payload(rate: CurrencyRate) -> dict[str, Any]:
 
 
 def _money(value: Decimal) -> str:
-    return format(value.quantize(Decimal("0.0001")), "f")
+    if value == value.to_integral_value():
+        return format(value.quantize(Decimal("1")), "f")
+    if abs(value) < Decimal("0.01"):
+        rounded = value.quantize(Decimal("0.0001"))
+        if rounded != 0:
+            return format(rounded, "f")
+        return format(value.quantize(Decimal("0.00000001")).normalize(), "f")
+    return format(value.quantize(Decimal("0.01")), "f")
 
 
 def _text_query(query: dict[str, list[str]], name: str) -> str:

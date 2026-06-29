@@ -196,14 +196,23 @@ def _format_rate(value: Decimal) -> str:
     if value == value.to_integral_value():
         return format(value.quantize(Decimal("1")), "f")
     if abs(value) < Decimal("0.01"):
-        return format(value.quantize(Decimal("0.0001")), "f")
+        return _format_tiny_decimal(value)
     return format(value.quantize(Decimal("0.01")), "f")
 
 
 def _format_amount(value: Decimal, _currency_code: str | None = None) -> str:
     if value == value.to_integral_value():
         return format(value.quantize(Decimal("1")), "f")
+    if abs(value) < Decimal("0.01"):
+        return _format_tiny_decimal(value)
     return format(value.quantize(Decimal("0.01")), "f")
+
+
+def _format_tiny_decimal(value: Decimal) -> str:
+    rounded = value.quantize(Decimal("0.0001"))
+    if rounded != 0:
+        return format(rounded, "f")
+    return format(value.quantize(Decimal("0.00000001")).normalize(), "f")
 
 
 def _today_text() -> str:
